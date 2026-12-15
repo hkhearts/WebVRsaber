@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONO // SABER</title>
+
+  <!-- A-Frame WebVR / WebXR -->
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+
+  <style>
+    :root {
+      --white: #f4f4f4;
+      --muted: #8d8d8d;
+      --line: rgba(255, 255, 255, 0.32);
+      --panel: rgba(0, 0, 0, 0.72);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      color: var(--white);
+      font-family: "Arial Narrow", "Segoe UI", Arial, sans-serif;
+      user-select: none;
+    }
+
+    a-scene { position: fixed; inset: 0; }
+
+    #hud {
+      position: fixed;
+      z-index: 20;
+      top: 14px;
+      left: 50%;
+      width: min(760px, calc(100vw - 24px));
+      transform: translateX(-50%);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      text-shadow: 0 0 10px rgba(255,255,255,.3);
+    }
+
+    .hud-panel {
+      min-width: 145px;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 22px rgba(255,255,255,.04), inset 0 0 18px rgba(255,255,255,.025);
+    }
+
+    .hud-label {
+      color: var(--muted);
+      font-size: 9px;
+      line-height: 1.3;
+      letter-spacing: 3px;
+    }
+
+    .hud-value {
+      margin-top: 4px;
+      color: #fff;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 2px;
+    }
+
+    #healthPips {
+      display: flex;
+      gap: 7px;
+      margin-top: 9px;
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .pip { color: #fff; }
+    .pip.empty { color: #494949; }
+
+    #comboBox {
+      position: fixed;
+      z-index: 20;
+      top: 104px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border: 1px solid rgba(255,255,255,.22);
+      background: rgba(0,0,0,.45);
+      color: #fff;
+      font: 700 11px Consolas, monospace;
+      letter-spacing: 3px;
+      pointer-events: none;
+    }
+
+    #crosshair {
+      position: fixed;
+      z-index: 15;
+      top: 50%;
+      left: 50%;
+      width: 16px;
+      height: 16px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: .8;
+    }
+
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255,255,255,.85);
+      box-shadow: 0 0 7px rgba(255,255,255,.5);
+    }
+    #crosshair::before { left: 7px; top: 0; width: 1px; height: 16px; }
+    #crosshair::after { top: 7px; left: 0; width: 16px; height: 1px; }
+
+    #help {
+      position: fixed;
+      z-index: 20;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      width: min(900px, calc(100vw - 24px));
+      padding: 9px 14px;
+      border: 1px solid rgba(255,255,255,.2);
+      background: rgba(0,0,0,.65);
+      color: #cfcfcf;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1.6;
+      letter-spacing: 1.3px;
+      pointer-events: none;
+    }
+    #help strong { color: white; }
+
+    #damageFlash {
+      position: fixed;
+      z-index: 18;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(ellipse at center, transparent 28%, rgba(255, 24, 70, .6) 100%);
+      transition: opacity .08s linear;
+    }
+    #damageFlash.show { opacity: .7; }
+
+    #gameOver {
+      display: none;
+      position: fixed;
+      z-index: 50;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0,0,0,.82);
+      text-align: center;
+    }
+    #gameOver.visible { display: flex; }
+    .gameover-card {
+      width: min(430px, 100%);
+      padding: 34px 26px;
+      border: 1px solid rgba(255,255,255,.65);
+      background: rgba(0,0,0,.94);
+      box-shadow: 0 0 45px rgba(255,255,255,.08);
+    }
+    .gameover-card h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 7vw, 48px);
+      letter-spacing: 7px;
+    }
+    .gameover-card p {
+      margin: 9px 0;
+      color: #aaa;
+      font: 12px Consolas, monospace;
+      letter-spacing: 2px;
+    }
+    #finalScore {
+      margin: 18px 0;
+      color: white;
+      font: 700 36px Consolas, monospace;
+    }
+    #restartButton {
+      margin-top: 14px;
+      padding: 13px 24px;
+      border: 1px solid #fff;
+      background: #fff;
+      color: #000;
+      font-weight: 800;
+      letter-spacing: 3px;
+      cursor: pointer;
+    }
+    #restartButton:hover { background: #000; color: #fff; }
+
+    @media (max-width: 560px) {
+      #hud { top: 8px; gap: 6px; }
+      .hud-panel { min-width: 0; flex: 1; padding: 8px; }
+      .hud-value { font-size: 19px; }
+      #healthPips { gap: 4px; font-size: 15px; }
+      #comboBox { top: 83px; }
+      #help { font-size: 9px; bottom: 8px; }
+    }
+  </style>
+
+  <script>
+    /* ---------------------------------------------------------------
+       MONO // SABER - A-Frame 1.4.2
+       Left trigger: shoot. Right trigger: hold and swing saber.
+       Desktop: left click / F = shoot, right mouse / Space = slash.
+       --------------------------------------------------------------- */
+
+    AFRAME.registerComponent('controller-action', {
+      schema: { role: { default: 'shoot' } },
+      init: function () {
+        this.onTriggerDown = this.onTriggerDown.bind(this);
+        this.onTriggerUp = this.onTriggerUp.bind(this);
+        this.onConnected = this.onConnected.bind(this);
+        this.onDisconnected = this.onDisconnected.bind(this);
+        this.el.addEventListener('triggerdown', this.onTriggerDown);
+        this.el.addEventListener('triggerup', this.onTriggerUp);
+        this.el.addEventListener('controllerconnected', this.onConnected);
+        this.el.addEventListener('controllerdisconnected', this.onDisconnected);
+      },
+      onConnected: function () {
+        const game = this.el.sceneEl.components['game-manager'];
+        if (!game) return;
+        if (this.data.role === 'shoot') game.leftControllerConnected = true;
+        if (this.data.role === 'saber') game.rightControllerConnected = true;
+      },
+      onDisconnected: function () {
+        const game = this.el.sceneEl.components['game-manager'];
+        if (!game) return;
+        if (this.data.role === 'shoot') game.leftControllerConnected = false;
+        if (this.data.role === 'saber') {
+          game.rightControllerConnected = false;
+          game.saberHeld = false;
+        }
+      },
+      onTriggerDown: function () {
+        const game = this.el.sceneEl.components['game-manager'];
+        if (!game || !game.running) return;
+        if (this.data.role === 'shoot') game.fireFrom(this.el);
+        if (this.data.role === 'saber') {
+          game.saberHeld = true;
+          game.previousSaberTip = null;
+        }
+      },
+      onTriggerUp: function () {
+        const game = this.el.sceneEl.components['game-manager'];
+        if (!game) return;
+        if (this.data.role === 'saber') {
+          game.saberHeld = false;
+          game.previousSaberTip = null;
+          game.trailLife = 0;
+        }
+      },
+      remove: function () {
+        this.el.removeEventListener('triggerdown', this.onTriggerDown);
+        this.el.removeEventListener('triggerup', this.onTriggerUp);
+        this.el.removeEventListener('controllerconnected', this.onConnected);
+        this.el.removeEventListener('controllerdisconnected', this.onDisconnected);
+      }
+    });
+
+    AFRAME.registerComponent('desktop-input', {
+      init: function () {
+        this.keys = Object.create(null);
+        this.mouseSlash = false;
+        this.lastAutoShot = 0;
+        this.game = this.el.components['game-manager'];
+
+        this.onKeyDown = (event) => {
+          this.keys[event.code] = true;
+          if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) {
+            event.preventDefault();
+          }
+          const game = this.el.components['game-manager'];
+          if (!game) return;
+          if ((event.code === 'KeyF' || event.code === 'KeyJ') && !event.repeat) {
+            game.fireFrom(null);
+          }
+          if (event.code === 'Enter' && game.gameOver) game.restart();
+        };
+
+        this.onKeyUp = (event) => { this.keys[event.code] = false; };
+
+        this.onMouseDown = (event) => {
+          const game = this.el.components['game-manager'];
+          if (!game) return;
+          if (event.button === 0) game.fireFrom(null);
+          if (event.button === 2) {
+            this.mouseSlash = true;
+            game.previousSaberTip = null;
+          }
+        };
+
+        this.onMouseUp = (event) => {
+          if (event.button === 2) {
+            this.mouseSlash = false;
+            const game = this.el.components['game-manager'];
+            if (game) game.previousSaberTip = null;
+          }
+        };
+
+        this.onContextMenu = (event) => event.preventDefault();
+
+        document.addEventListener('keydown', this.onKeyDown);
+        document.addEventListener('keyup', this.onKeyUp);
+        document.addEventListener('mousedown', this.onMouseDown);
+        document.addEventListener('mouseup', this.onMouseUp);
+        document.addEventListener('contextmenu', this.onContextMenu);
+      },
+      tick: function (time) {
+        const game = this.el.components['game-manager'];
+        if (!game) return;
+        game.desktopSlash = !!(this.keys.Space || this.keys.KeyK || this.mouseSlash);
+
+        if ((this.keys.KeyF || this.keys.KeyJ) && time - this.lastAutoShot > 230) {
+          this.lastAutoShot = time;
+          game.fireFrom(null);
+        }
+      },
+      remove: function () {
+        document.removeEventListener('keydown', this.onKeyDown);
+        document.removeEventListener('keyup', this.onKeyUp);
+        document.removeEventListener('mousedown', this.onMouseDown);
+        document.removeEventListener('mouseup', this.onMouseUp);
+        document.removeEventListener('contextmenu', this.onContextMenu);
+      }
+    });
+
+    AFRAME.registerComponent('game-manager', {
+      init: function () {
+        this.scene = this.el;
+        this.cameraEl = document.querySelector('#camera');
+        this.leftController = document.querySelector('#leftController');
+        this.rightController = document.querySelector('#rightController');
+
+        this.maxLives = 5;
+        this.lives = 5;
+        this.score = 0;
+        this.highScore = this.readHighScore();
+        this.combo = 0;
+        this.running = true;
+        this.gameOver = false;
+        this.invulnerability = 0;
+        this.spawnClock = 1.0;
+        this.spawnInterval = 1.55;
+        this.saberHeld = false;
+        this.desktopSlash = false;
+        this.leftControllerConnected = false;
+        this.rightControllerConnected = false;
+        this.previousSaberTip = null;
+        this.trailLife = 0;
+
+        this.enemies = [];
+        this.bullets = [];
+        this.effects = [];
+        this.palette = [0x00e5ff, 0xff2f92, 0xffd400, 0x7dff4f, 0xa66bff, 0xff6a24];
+
+        this.vCam = new THREE.Vector3();
+        this.vForward = new THREE.Vector3();
+        this.vRight = new THREE.Vector3();
+        this.vUp = new THREE.Vector3();
+        this.vQuat = new THREE.Quaternion();
+        this.vTarget = new THREE.Vector3();
+        this.vA = new THREE.Vector3();
+        this.vB = new THREE.Vector3();
+        this.vTip = new THREE.Vector3();
+        this.vPrev = new THREE.Vector3();
+        this.vTemp = new THREE.Vector3();
+
+        this.createArenaGrid();
+        this.createSlashTrail();
+        this.updateHUD();
+
+        const restartButton = document.querySelector('#restartButton');
+        restartButton.addEventListener('click', () => this.restart());
+      },
+
+      readHighScore: function () {
+        try { return Number(localStorage.getItem('monoSaberHighScore') || 0); }
+        catch (error) { return 0; }
+      },
+
+      saveScores: function () {
+        try {
+          localStorage.setItem('monoSaberHighScore', String(this.highScore));
+          localStorage.setItem('monoSaberLastScore', String(this.score));
+        } catch (error) {
+          // The game still works if browser storage is blocked.
+        }
+      },
+
+      createArenaGrid: function () {
+        const grid = new THREE.GridHelper(80, 80, 0xffffff, 0x777777);
+        grid.position.y = 0.012;
+        grid.material.transparent = true;
+        grid.material.opacity = 0.16;
+        grid.material.depthWrite = false;
+        this.scene.object3D.add(grid);
+        this.gridHelper = grid;
+      },
+
+      createSlashTrail: function () {
+        const vertices = new Float32Array(6);
+        this.trailGeometry = new THREE.BufferGeometry();
+        this.trailGeometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+        this.trailMaterial = new THREE.LineBasicMaterial({
+          color: 0x00e5ff,
+          transparent: true,
+          opacity: 0.95,
+          linewidth: 2
+        });
+        this.trail = new THREE.Line(this.trailGeometry, this.trailMaterial);
+        this.trail.frustumCulled = false;
+        this.trail.visible = false;
+        this.scene.object3D.add(this.trail);
+      },
+
+      getCameraPose: function () {
+        if (!this.cameraEl || !this.cameraEl.object3D) return false;
+        this.cameraEl.object3D.updateWorldMatrix(true, false);
+        this.cameraEl.object3D.getWorldPosition(this.vCam);
+        this.cameraEl.object3D.getWorldQuaternion(this.vQuat);
+        this.vForward.set(0, 0, -1).applyQuaternion(this.vQuat).normalize();
+        this.vRight.set(1, 0, 0).applyQuaternion(this.vQuat).normalize();
+        this.vUp.set(0, 1, 0).applyQuaternion(this.vQuat).normalize();
+        return true;
+      },
+
+      fireFrom: function (controller) {
+        if (!this.running) return;
+        let origin = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+
+        if (controller && controller.object3D && this.leftControllerConnected) {
+          controller.object3D.updateWorldMatrix(true, false);
+          controller.object3D.getWorldPosition(origin);
+          const q = new THREE.Quaternion();
+          controller.object3D.getWorldQuaternion(q);
+          direction.set(0, 0, -1).applyQuaternion(q).normalize();
+        } else {
+          if (!this.getCameraPose()) return;
+          origin.copy(this.vCam).addScaledVector(this.vForward, 0.25);
+          direction.copy(this.vForward);
+        }
+
+        origin.addScaledVector(direction, 0.16);
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.055, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true })
+        );
+        mesh.position.copy(origin);
+        this.scene.object3D.add(mesh);
+        this.bullets.push({
+          mesh: mesh,
+          velocity: direction.multiplyScalar(27),
+          life: 1.8
+        });
+      },
+
+      spawnEnemy: function () {
+        if (!this.getCameraPose()) return;
+        const root = document.createElement('a-entity');
+        root.classList.add('enemy');
+
+        const shell = document.createElement('a-octahedron');
+        shell.setAttribute('radius', '0.48');
+        shell.setAttribute('material', 'shader: flat; color: #ffffff; wireframe: true');
+        root.appendChild(shell);
+
+        const inner = document.createElement('a-box');
+        inner.setAttribute('width', '0.23');
+        inner.setAttribute('height', '0.23');
+        inner.setAttribute('depth', '0.23');
+        inner.setAttribute('material', 'shader: flat; color: #050505; wireframe: true');
+        root.appendChild(inner);
+
+        const orbit = document.createElement('a-torus');
+        orbit.setAttribute('radius', '0.64');
+        orbit.setAttribute('radius-tubular', '0.012');
+        orbit.setAttribute('rotation', '70 0 20');
+        orbit.setAttribute('material', 'shader: flat; color: #ffffff; wireframe: true');
+        root.appendChild(orbit);
+
+        for (let i = 0; i < 4; i++) {
+          const spike = document.createElement('a-cone');
+          spike.setAttribute('radius-bottom', '0.11');
+          spike.setAttribute('radius-top', '0');
+          spike.setAttribute('height', '0.28');
+          spike.setAttribute('material', 'shader: flat; color: #ffffff; wireframe: true');
+          const angle = (Math.PI * 2 * i) / 4;
+          spike.setAttribute('position', `${Math.cos(angle) * 0.46} 0 ${Math.sin(angle) * 0.46}`);
+          spike.setAttribute('rotation', `0 ${-angle * 57.2958} 90`);
+          root.appendChild(spike);
+        }
+
+        this.scene.appendChild(root);
+        root.object3D.position.copy(this.vCam)
+          .addScaledVector(this.vForward, 14)
+          .addScaledVector(this.vRight, (Math.random() - 0.5) * 7.5)
+          .addScaledVector(this.vUp, (Math.random() - 0.5) * 3.8);
+        root.object3D.position.y = THREE.MathUtils.clamp(root.object3D.position.y, 0.65, 3.45);
+
+        const speed = Math.min(4.35, 2.15 + this.score / 2600 + Math.random() * 0.55);
+        this.enemies.push({
+          el: root,
+          speed: speed,
+          spin: (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 1.4),
+          phase: Math.random() * Math.PI * 2,
+          radius: 0.58
+        });
+      },
+
+      spawnImpact: function (position, strength) {
+        const count = strength === 'slash' ? 25 : 18;
+        const base = this.palette[Math.floor(Math.random() * this.palette.length)];
+
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.22, 0.018, 7, 26),
+          new THREE.MeshBasicMaterial({ color: base, transparent: true, opacity: 0.95 })
+        );
+        ring.position.copy(position);
+        if (this.getCameraPose()) ring.lookAt(this.vCam);
+        this.scene.object3D.add(ring);
+        this.effects.push({ mesh: ring, velocity: new THREE.Vector3(), life: 0.34, maxLife: 0.34, ring: true });
+
+        for (let i = 0; i < count; i++) {
+          const color = this.palette[(i + Math.floor(Math.random() * this.palette.length)) % this.palette.length];
+          const particle = new THREE.Mesh(
+            new THREE.SphereGeometry(0.025 + Math.random() * 0.025, 6, 6),
+            new THREE.MeshBasicMaterial({ color: color })
+          );
+          particle.position.copy(position);
+          this.scene.object3D.add(particle);
+          const velocity = new THREE.Vector3(
+            (Math.random() - 0.5) * 7,
+            (Math.random() - 0.5) * 7,
+            (Math.random() - 0.5) * 7
+          );
+          this.effects.push({ mesh: particle, velocity: velocity, life: 0.42 + Math.random() * 0.22, maxLife: 0.64, ring: false });
+        }
+      },
+
+      pointSegmentDistance: function (point, start, end) {
+        // Use independent vectors here: sharing a temporary would overwrite the segment.
+        const segment = new THREE.Vector3().subVectors(end, start);
+        const lengthSq = segment.lengthSq();
+        if (lengthSq === 0) return point.distanceTo(start);
+        const fromStart = new THREE.Vector3().subVectors(point, start);
+        const t = THREE.MathUtils.clamp(fromStart.dot(segment) / lengthSq, 0, 1);
+        const nearest = new THREE.Vector3().copy(start).addScaledVector(segment, t);
+        return point.distanceTo(nearest);
+      },
+
+      removeEnemy: function (index) {
+        const enemy = this.enemies[index];
+        if (!enemy) return;
+        enemy.el.parentNode && enemy.el.parentNode.removeChild(enemy.el);
+        this.enemies.splice(index, 1);
+      },
+
+      awardHit: function (enemyIndex, type) {
+        const enemy = this.enemies[enemyIndex];
+        if (!enemy) return;
+        const position = new THREE.Vector3();
+        enemy.el.object3D.getWorldPosition(position);
+        this.spawnImpact(position, type);
+        this.score += type === 'slash' ? 150 : 100;
+        this.combo += 1;
+        if (this.score > this.highScore) {
+          this.highScore = this.score;
+          this.saveScores();
+        }
+        this.removeEnemy(enemyIndex);
+        this.updateHUD();
+      },
+
+      takeDamage: function (position) {
+        if (this.invulnerability > 0 || !this.running) return;
+        this.lives = Math.max(0, this.lives - 1);
+        this.combo = 0;
+        this.invulnerability = 1.0;
+        if (position) this.spawnImpact(position, 'damage');
+        const flash = document.querySelector('#damageFlash');
+        flash.classList.add('show');
+        setTimeout(() => flash.classList.remove('show'), 150);
+        this.updateHUD();
+        if (this.lives <= 0) this.endGame();
+      },
+
+      updateEnemies: function (dt) {
+        if (!this.getCameraPose()) return;
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const enemy = this.enemies[i];
+          const position = enemy.el.object3D.position;
+          const toPlayer = this.vTarget.copy(this.vCam).sub(position);
+          const distance = toPlayer.length();
+          if (distance > 0.0001) position.addScaledVector(toPlayer.normalize(), enemy.speed * dt);
+          enemy.el.object3D.rotation.y += enemy.spin * dt;
+          enemy.el.object3D.rotation.x = Math.sin(performance.now() * 0.0015 + enemy.phase) * 0.2;
+
+          if (distance < 1.28) {
+            const impactPosition = position.clone();
+            this.removeEnemy(i);
+            this.takeDamage(impactPosition);
+          }
+        }
+      },
+
+      updateBullets: function (dt) {
+        for (let i = this.bullets.length - 1; i >= 0; i--) {
+          const bullet = this.bullets[i];
+          bullet.mesh.position.addScaledVector(bullet.velocity, dt);
+          bullet.life -= dt;
+          let hitIndex = -1;
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const enemyPosition = new THREE.Vector3();
+            this.enemies[j].el.object3D.getWorldPosition(enemyPosition);
+            if (bullet.mesh.position.distanceTo(enemyPosition) < this.enemies[j].radius + 0.12) {
+              hitIndex = j;
+              break;
+            }
+          }
+          if (hitIndex !== -1) {
+            this.scene.object3D.remove(bullet.mesh);
+            this.bullets.splice(i, 1);
+            this.awardHit(hitIndex, 'shot');
+          } else if (bullet.life <= 0) {
+            this.scene.object3D.remove(bullet.mesh);
+            this.bullets.splice(i, 1);
+          }
+        }
+      },
+
+      getSaberSegment: function (time) {
+        if (this.saberHeld && this.rightControllerConnected && this.rightController) {
+          const object = this.rightController.object3D;
+          object.updateWorldMatrix(true, false);
+          this.vA.set(0, -0.10, 0);
+          this.vB.set(0, -0.96, 0);
+          object.localToWorld(this.vA);
+          object.localToWorld(this.vB);
+          return { start: this.vA.clone(), end: this.vB.clone(), tip: this.vB.clone() };
+        }
+
+        if (this.desktopSlash && this.getCameraPose()) {
+          const center = this.vTemp.copy(this.vCam).addScaledVector(this.vForward, 1.18);
+          const angle = Math.sin(time * 0.009) * 0.95;
+          const axis = this.vA.copy(this.vRight).multiplyScalar(Math.cos(angle))
+            .addScaledVector(this.vUp, Math.sin(angle)).normalize();
+          const half = axis.multiplyScalar(0.68);
+          return {
+            start: center.clone().sub(half),
+            end: center.clone().add(half),
+            tip: center.clone().add(half)
+          };
+        }
+        return null;
+      },
+
+      updateSaber: function (dt, time) {
+        const active = (this.saberHeld && this.rightControllerConnected) || this.desktopSlash;
+        if (!active) {
+          this.previousSaberTip = null;
+          this.trail.visible = false;
+          return;
+        }
+
+        const segment = this.getSaberSegment(time);
+        if (!segment) return;
+        const tip = segment.tip;
+
+        if (this.previousSaberTip) {
+          const speed = tip.distanceTo(this.previousSaberTip) / Math.max(dt, 0.001);
+          if (speed > 0.12) {
+            const positions = this.trailGeometry.attributes.position.array;
+            positions[0] = this.previousSaberTip.x;
+            positions[1] = this.previousSaberTip.y;
+            positions[2] = this.previousSaberTip.z;
+            positions[3] = tip.x;
+            positions[4] = tip.y;
+            positions[5] = tip.z;
+            this.trailGeometry.attributes.position.needsUpdate = true;
+            this.trailGeometry.computeBoundingSphere();
+            this.trailMaterial.color.setHex(this.palette[Math.floor(Math.random() * this.palette.length)]);
+            this.trail.visible = true;
+            this.trailLife = 0.085;
+
+            for (let i = this.enemies.length - 1; i >= 0; i--) {
+              const enemyPosition = new THREE.Vector3();
+              this.enemies[i].el.object3D.getWorldPosition(enemyPosition);
+              const bladeDistance = this.pointSegmentDistance(enemyPosition, segment.start, segment.end);
+              const sweepDistance = this.pointSegmentDistance(enemyPosition, this.previousSaberTip, tip);
+              if (Math.min(bladeDistance, sweepDistance) < this.enemies[i].radius + 0.12) {
+                this.awardHit(i, 'slash');
+              }
+            }
+          }
+        }
+        this.previousSaberTip = tip.clone();
+      },
+
+      updateEffects: function (dt) {
+        for (let i = this.effects.length - 1; i >= 0; i--) {
+          const effect = this.effects[i];
+          effect.life -= dt;
+          if (effect.ring) {
+            const progress = 1 - Math.max(0, effect.life) / effect.maxLife;
+            effect.mesh.scale.setScalar(0.4 + progress * 2.5);
+            effect.mesh.material.opacity = Math.max(0, effect.life / effect.maxLife);
+          } else {
+            effect.mesh.position.addScaledVector(effect.velocity, dt);
+            effect.velocity.y -= 5.5 * dt;
+            const scale = Math.max(0.05, effect.life / effect.maxLife);
+            effect.mesh.scale.setScalar(scale);
+          }
+          if (effect.life <= 0) {
+            this.scene.object3D.remove(effect.mesh);
+            effect.mesh.geometry.dispose();
+            effect.mesh.material.dispose();
+            this.effects.splice(i, 1);
+          }
+        }
+      },
+
+      updateHUD: function () {
+        const scoreText = String(this.score).padStart(6, '0');
+        const bestText = String(this.highScore).padStart(6, '0');
+        document.querySelector('#scoreValue').textContent = scoreText;
+        document.querySelector('#bestValue').textContent = bestText;
+        document.querySelector('#comboValue').textContent = `COMBO  x${this.combo}`;
+
+        const pips = document.querySelector('#healthPips');
+        pips.innerHTML = '';
+        for (let i = 0; i < this.maxLives; i++) {
+          const pip = document.createElement('span');
+          pip.className = i < this.lives ? 'pip' : 'pip empty';
+          pip.textContent = '◆';
+          pips.appendChild(pip);
+        }
+
+        const vrScore = document.querySelector('#vrScore');
+        const vrLife = document.querySelector('#vrLife');
+        if (vrScore) vrScore.setAttribute('text', 'value', `SCORE  ${scoreText}     BEST  ${bestText}`);
+        if (vrLife) vrLife.setAttribute('text', 'value', `LIFE  ${'◆ '.repeat(this.lives)}${'◇ '.repeat(this.maxLives - this.lives)}`);
+      },
+
+      endGame: function () {
+        this.running = false;
+        this.gameOver = true;
+        this.saberHeld = false;
+        this.desktopSlash = false;
+        this.saveScores();
+        document.querySelector('#finalScore').textContent = String(this.score).padStart(6, '0');
+        document.querySelector('#gameOver').classList.add('visible');
+      },
+
+      clearDynamicObjects: function () {
+        this.enemies.forEach(enemy => enemy.el.parentNode && enemy.el.parentNode.removeChild(enemy.el));
+        this.enemies.length = 0;
+        this.bullets.forEach(bullet => this.scene.object3D.remove(bullet.mesh));
+        this.bullets.length = 0;
+        this.effects.forEach(effect => {
+          this.scene.object3D.remove(effect.mesh);
+          effect.mesh.geometry.dispose();
+          effect.mesh.material.dispose();
+        });
+        this.effects.length = 0;
+      },
+
+      restart: function () {
+        this.clearDynamicObjects();
+        this.lives = this.maxLives;
+        this.score = 0;
+        this.combo = 0;
+        this.invulnerability = 0;
+        this.spawnClock = 0.85;
+        this.running = true;
+        this.gameOver = false;
+        this.saberHeld = false;
+        this.desktopSlash = false;
+        this.previousSaberTip = null;
+        this.trail.visible = false;
+        document.querySelector('#gameOver').classList.remove('visible');
+        this.updateHUD();
+      },
+
+      tick: function (time, delta) {
+        const dt = Math.min((delta || 16) / 1000, 0.05);
+        this.trailLife = Math.max(0, this.trailLife - dt);
+        if (this.trailLife <= 0) this.trail.visible = false;
+
+        if (this.running) {
+          this.invulnerability = Math.max(0, this.invulnerability - dt);
+          this.spawnClock += dt;
+          this.spawnInterval = Math.max(0.72, 1.55 - this.score / 9000);
+          if (this.spawnClock >= this.spawnInterval && this.enemies.length < 9) {
+            this.spawnClock = 0;
+            this.spawnEnemy();
+          }
+          this.updateSaber(dt, time);
+          this.updateBullets(dt);
+          this.updateEnemies(dt);
+        }
+        // Keep impact particles and rings animating briefly after a game-ending hit.
+        this.updateEffects(dt);
+      },
+
+      remove: function () {
+        this.clearDynamicObjects();
+        if (this.gridHelper) this.scene.object3D.remove(this.gridHelper);
+        if (this.trail) this.scene.object3D.remove(this.trail);
+        if (this.trailGeometry) this.trailGeometry.dispose();
+        if (this.trailMaterial) this.trailMaterial.dispose();
+      }
+    });
+  </script>
+</head>
+<body>
+  <!-- Desktop HUD -->
+  <div id="hud">
+    <div class="hud-panel">
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="scoreValue">000000</div>
+    </div>
+    <div class="hud-panel">
+      <div class="hud-label">Best</div>
+      <div class="hud-value" id="bestValue">000000</div>
+    </div>
+    <div class="hud-panel">
+      <div class="hud-label">Life // 5 hits</div>
+      <div id="healthPips">
+        <span class="pip">◆</span><span class="pip">◆</span><span class="pip">◆</span><span class="pip">◆</span><span class="pip">◆</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="comboBox"><span id="comboValue">COMBO  x0</span></div>
+  <div id="crosshair"></div>
+  <div id="damageFlash"></div>
+
+  <div id="help">
+    <strong>DESKTOP TEST:</strong> WASD MOVE · MOUSE LOOK · LEFT CLICK / F SHOOT · RIGHT MOUSE / SPACE SLASH · ENTER RESTART<br />
+    <strong>VR:</strong> LEFT TRIGGER SHOOT · RIGHT TRIGGER HOLD + SWING SABER · ENTER VR WITH THE HEADSET BUTTON
+  </div>
+
+  <div id="gameOver">
+    <div class="gameover-card">
+      <h1>YOU FELL</h1>
+      <p>CORE INTEGRITY LOST</p>
+      <div id="finalScore">000000</div>
+      <p>YOUR SCORE HAS BEEN SAVED LOCALLY</p>
+      <button id="restartButton">RESTART RUN</button>
+      <p>OR PRESS ENTER</p>
+    </div>
+  </div>
+
+  <a-scene
+    background="color: #000000"
+    renderer="antialias: true; colorManagement: true; physicallyCorrectLights: false"
+    fog="type: linear; color: #000000; near: 18; far: 48"
+    vr-mode-ui="enabled: true"
+    device-orientation-permission-ui="enabled: true"
+    game-manager
+    desktop-input
+  >
+    <a-assets></a-assets>
+
+    <!-- Monochrome arena geometry -->
+    <a-entity position="0 0 0">
+      <a-ring position="0 0.025 0" rotation="-90 0 0" radius-inner="5.8" radius-outer="5.84"
+              material="shader: flat; color: #ffffff; transparent: true; opacity: 0.45"></a-ring>
+      <a-box position="0 2.6 -18" width="18" height="5.2" depth="0.18"
+             material="shader: flat; color: #ffffff; wireframe: true; transparent: true; opacity: 0.28"></a-box>
+      <a-box position="-9 2.6 -8" width="0.18" height="5.2" depth="20"
+             material="shader: flat; color: #ffffff; wireframe: true; transparent: true; opacity: 0.18"></a-box>
+      <a-box position="9 2.6 -8" width="0.18" height="5.2" depth="20"
+             material="shader: flat; color: #ffffff; wireframe: true; transparent: true; opacity: 0.18"></a-box>
+      <a-sky color="#000000"></a-sky>
+    </a-entity>
+
+    <!-- Player rig: WASD moves in desktop mode; camera look works with mouse. -->
+    <a-entity id="playerRig" position="0 0 0" wasd-controls="acceleration: 28">
+      <a-entity id="camera" camera look-controls="pointerLockEnabled: false" position="0 1.6 0">
+        <!-- This HUD is attached to the camera, so it remains visible in immersive VR. -->
+        <a-entity id="vrHud" position="0 0.55 -1.35">
+          <a-text id="vrScore" value="SCORE  000000     BEST  000000" align="center" color="#ffffff"
+                  width="2.8" anchor="center" baseline="center" position="0 0 0"></a-text>
+          <a-text id="vrLife" value="LIFE  ◆ ◆ ◆ ◆ ◆" align="center" color="#ffffff"
+                  width="2.1" anchor="center" baseline="center" position="0 -0.12 0"></a-text>
+        </a-entity>
+        <a-entity position="0 0 -1.2" geometry="primitive: ring; radiusInner: 0.006; radiusOuter: 0.012"
+                  material="shader: flat; color: #ffffff; side: double"></a-entity>
+      </a-entity>
+
+      <!-- LEFT HAND: blaster / trigger fires a projectile. -->
+      <a-entity id="leftController" hand-controls="hand: left" controller-action="role: shoot">
+        <a-box position="0 -0.055 -0.08" width="0.095" height="0.16" depth="0.22"
+               material="shader: flat; color: #ffffff; wireframe: true"></a-box>
+        <a-cylinder position="0 0.01 -0.20" rotation="90 0 0" radius="0.035" height="0.30"
+                    material="shader: flat; color: #ffffff; wireframe: true"></a-cylinder>
+        <a-box position="0 -0.13 -0.02" width="0.07" height="0.19" depth="0.07"
+               material="shader: flat; color: #ffffff; wireframe: true"></a-box>
+      </a-entity>
+
+      <!-- RIGHT HAND: outlined saber blade. Pull and hold trigger while swinging. -->
+      <a-entity id="rightController" hand-controls="hand: right" controller-action="role: saber">
+        <a-cylinder position="0 -0.07 0" radius="0.045" height="0.22"
+                    material="shader: flat; color: #ffffff; wireframe: true"></a-cylinder>
+        <a-box position="0 -0.17 0" width="0.24" height="0.035" depth="0.06"
+               material="shader: flat; color: #ffffff; wireframe: true"></a-box>
+        <a-cylinder position="0 -0.55 0" radius="0.025" height="0.78"
+                    material="shader: flat; color: #ffffff; wireframe: true"></a-cylinder>
+        <a-cone position="0 -0.98 0" radius-bottom="0.035" radius-top="0" height="0.12"
+                material="shader: flat; color: #ffffff; wireframe: true"></a-cone>
+      </a-entity>
+    </a-entity>
+  </a-scene>
+</body>
+</html>
